@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>miRPEPfinder | sORFeomics</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(1080px,91%);background:#050505;color:#fff4f4;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header,footer{padding:21px 0;border-bottom:1px solid #342126;font-size:14px}a,span,summary{color:#ff5261;text-decoration:none}a:hover{text-decoration:underline}header a:first-child{font-size:20px;font-weight:750;letter-spacing:-1px}section{position:relative;padding:44px 0;isolation:isolate}canvas{position:absolute;inset:0 0 0 auto;width:48%;height:100%;z-index:-1}h1{font-size:clamp(43px,8vw,82px);letter-spacing:-.07em;margin:0;line-height:1.15}p,small,footer{color:#c7babb}p{margin:8px 0}section p{max-width:510px;font-size:18px}main{display:grid;grid-template-columns:1fr 1fr;gap:20px}article,aside{border:1px solid #40242a;background:linear-gradient(135deg,#191113,#0e0d0e);padding:26px;border-radius:18px;min-width:0}h2{font-size:20px;margin:0 0 14px;letter-spacing:-.5px}h2 span{font:15px monospace;margin-right:10px}label,button,summary{cursor:pointer}#drop{border:1px dashed #ae3645;border-radius:12px;display:grid;position:relative;text-align:center;justify-items:center;gap:6px;padding:24px 8px;overflow-wrap:anywhere;background:#220d11}#drop:hover,#drop:focus-within,label:has(:checked){background:#340d14;border-color:#fc344c}#file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}button,.download{font:inherit;font-weight:650;border:0;border-radius:9px;color:white;background:#cc0b26;padding:13px 22px}button:hover,.download:hover{background:#ee1431}button:disabled{opacity:.55;cursor:wait}#example{background:none;color:#ff6975;padding:8px 0 0;font-size:14px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:17px 0}.grid label{padding:13px;border:1px solid #463338;border-radius:9px;font:600 17px monospace}.grid small{font-size:12px}input{accent-color:#ed1938}#run{width:100%;margin-top:20px}#msg{padding:12px 0;color:#ff8290;overflow-wrap:anywhere}aside{margin-bottom:20px}.row{padding:14px 0;border-top:1px solid #45222b}.download{font-size:14px;padding:9px 14px}.row strong{margin-right:auto}details{padding:16px 0;border-block:1px solid #342126}footer{border:none}summary{font-weight:600}@media(max-width:850px){main{grid-template-columns:1fr}canvas{opacity:.3}article{padding:18px}section{padding:30px 0}.grid label{padding:10px}}
+</style>
+<header><a href="https://margisr.github.io/sORFeomics/">← sORFeomics</a><a href="#methods">Methods ↓</a></header>
+<section><canvas width="1050" height="460" aria-hidden="true"></canvas><h1>miR<span>PEP</span>finder</h1><p>Find complete open reading frames in primary microRNA transcripts across all three forward reading frames.</p></section>
+<main><article><h2><span>01</span>Nucleotide FASTA</h2>
+<label id="drop"><input type="file" id="file" aria-label="Choose nucleotide FASTA"><svg width="38" height="38" fill="none" stroke="#ff374e" stroke-width="2.4" viewBox="0 0 40 40"><path d="M20 26V5M11 14L20 5 29 14M5 24V34H35V24"/></svg><strong id="filename">Choose a file or drop it here</strong><small>DNA or RNA · Single or multi-FASTA</small></label>
+<button id="example">Use example FASTA</button><p><small>All sequences stay in your browser.</small></p></article>
+<article><h2><span>02</span>Start codons</h2><p>AUG is always included. Select any additional starts.</p>
+<div class="grid"><label><input type="checkbox" checked disabled> AUG <small>ATG</small></label><label><input type="checkbox" value="CTG"> CUG <small>CTG</small></label><label><input type="checkbox" value="GTG"> GUG <small>GTG</small></label><label><input type="checkbox" value="ACG"> ACG <small>ACG</small></label></div>
+<small>Frames +1, +2, +3 &nbsp; · &nbsp; Stops UAA, UAG, UGA</small></article></main>
+<button id="run">Find complete ORFs &nbsp; →</button><div role="status" id="msg"></div><aside hidden id="results"></aside>
+<details id="methods"><summary>Methods and output files</summary>
+<p>Every selected start is paired with its first in-frame stop in the same record. Nested and overlapping ORFs are retained. There is no minimum length. Incomplete ORFs are omitted. Ambiguous IUPAC bases interrupt the search in the affected frame.</p>
+<p>ORF FASTA preserves DNA or RNA and includes the stop. Header coordinates are 1-based and inclusive. Each start has its own file. Optional peptide FASTA uses the standard genetic code, assumes initiator methionine for every start and omits the stop. Predictions require experimental validation.</p></details>
+<footer>Dr. Rogerio Margis · UFRGS<a href="https://github.com/MargisR/miRPEPfinder">Source on GitHub ↗</a></footer>
+<script>
+function scan(text,starts){
+ const bases='TCAG',code='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',aa={};
+ for(let a of bases)for(let b of bases)for(let c of bases)aa[a+b+c]=code[Object.keys(aa).length];
+ let records=0,total=0,groups=starts.map(start=>({start,nt:[],pep:[],n:0})),by=new Map(groups.map(g=>[g.start,g]));
+ if(!text.trimStart().startsWith('>'))throw Error('Expected a FASTA header beginning with >.');
+ for(let block of text.trimStart().replace(/\r\n?/g,'\n').split(/^>/m).slice(1)){
+ let [head,...lines]=block.split('\n'),s=lines.join('').replace(/\s/g,'').toUpperCase(),id=head.trim().split(/\s/)[0];records++;
+ if(!id||!s||/[^ACTGURYSWKMBDHVN]/.test(s)||s.includes('U')&&s.includes('T'))throw Error('Check record '+records+' for a missing ID, empty sequence, invalid bases or mixed T and U.');
+ let dna=s.replaceAll('U','T');
+ for(let frame=0;frame<3;frame++){
+ let pending=[];
+ for(let i=frame;i+2<dna.length;i+=3){
+ let triplet=dna.slice(i,i+3);
+ if(!aa[triplet])pending=[];
+ else if(aa[triplet]==='*'){
+ for(let j of pending){
+ let g=by.get(dna.slice(j,j+3)),nt=s.slice(j,i+3),pep='M';
+ for(let k=j+3;k<i;k+=3)pep+=aa[dna.slice(k,k+3)];
+ if((total+=nt.length)>50000000)throw Error('Output exceeds 50 million nucleotides. Split the input into smaller files.');
+ let h='>'+id+'|record='+records+'|frame=+'+(frame+1)+'|nt='+(j+1)+'-'+(i+3)+'|start='+nt.slice(0,3)+'|stop='+nt.slice(-3)+'\n';
+ g.nt.push(h+nt+'\n');g.pep.push(h+pep+'\n');g.n++;
+ }pending=[];
+ }else if(by.has(triplet))pending.push(i)
+ }
+ }}
+ return {groups,records}
+}
+const $=id=>document.getElementById(id),run=$('run'),out=$('results'),msg=$('msg'),boxes=[...document.querySelectorAll('.grid input:not(:disabled)')];
+let file,worker,urls=[];
+function clearResults(){worker?.terminate();run.disabled=false;out.hidden=true;out.replaceChildren();msg.textContent='';urls.forEach(u=>URL.revokeObjectURL(u));urls=[]}
+function choose(f){if(!f)return;clearResults();file=f;$('filename').textContent=f.name}
+$('file').onchange=e=>choose(e.target.files[0]);
+$('example').onclick=()=>{ $('file').value='';choose(new File(['>RNA_1\nAUGAAACUGCCCUAA\n>DNA_2\nAGTGAAATAG\n>RNA_3\nCCACGGCUUGA\n'],'example.fasta'))};
+boxes.forEach(b=>b.onchange=clearResults);
+run.onclick=()=>{
+ clearResults();if(!file){msg.textContent='Choose a FASTA file first.';return}
+ run.disabled=true;msg.textContent='Scanning three forward frames…';
+ let url=URL.createObjectURL(new Blob([scan.toString(),'\nonmessage=async({data})=>{try{let r=scan(await data.file.text(),data.starts);for(let g of r.groups)for(let k of ["nt","pep"])g[k]=new Blob(g[k],{type:"text/plain"});postMessage(r)}catch(e){postMessage({error:e.message})}}'],{type:'text/javascript'}));
+ worker=new Worker(url);URL.revokeObjectURL(url);
+ worker.onerror=()=>{clearResults();msg.textContent='Analysis failed. Try a smaller FASTA file.'};
+ worker.onmessage=({data})=>{
+ worker.terminate();run.disabled=false;if(data.error){msg.textContent=data.error;return}
+ msg.textContent=data.records+' FASTA records · '+data.groups.reduce((n,g)=>n+g.n,0)+' complete ORFs';
+ out.hidden=false;out.innerHTML='<h2>FASTA downloads</h2>';
+ for(let g of data.groups){
+ let codon=g.start.replace('T','U'),base='miRPEP'+(codon==='AUG'?'':codon.toLowerCase()),row=document.createElement('div');row.className='row';
+ row.innerHTML='<strong>'+codon+' · '+g.n+' ORFs</strong>';out.append(row);
+ if(!g.n){row.append('No complete ORFs');continue}
+ for(let k of ['nt','pep']){let a=document.createElement('a');a.href=URL.createObjectURL(g[k]);urls.push(a.href);a.download=base+(k==='pep'?'_peptides':'')+'.fasta';a.textContent='↓ '+(k==='nt'?a.download:'Peptides');if(k==='nt')a.className='download';row.append(a)}
+ }};
+ worker.postMessage({file,starts:['ATG',...boxes.filter(b=>b.checked).map(b=>b.value)]})
+};
+$('methods').ontoggle=()=>{};document.querySelector('header a:last-child').onclick=()=>$('methods').open=true;
+const ctx=document.querySelector('canvas').getContext('2d');
+for(let i=0;i<100;i++){let x=i*10.5,t=i*.126,y=225+125*Math.sin(t),z=225-125*Math.sin(t),alpha=Math.sin(i*Math.PI/100);ctx.globalAlpha=alpha*.48;ctx.strokeStyle='#fe1844';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,z);ctx.stroke();for(let j of [1,-1]){ctx.globalAlpha=alpha*(.72+.28*j*Math.cos(t));ctx.fillStyle=j===1?'#ff253e':'#ff8291';ctx.beginPath();ctx.arc(x,j===1?y:z,6+3*j*Math.cos(t),0,7);ctx.fill()}}
+</script></html>
